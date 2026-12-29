@@ -1,0 +1,56 @@
+[package]
+name = "trax-machine"
+version = "1.0.0"
+edition = "2024"
+authors = ["Forgle"]
+publish = false
+
+[package.metadata.plugin]
+icon = "icon.png"
+name = { en = "Trax Machine", es = "Trax Machine", pt = "Trax Machine" }
+description = { en = "Make songs with the Trax packs and hear them, only for you", es = "Crea canciones con los packs de Trax y escúchalas, solo para ti", pt = "Monte músicas com os pacotes Trax e ouça, só para você" }
+category = "tools"
+
+[package.metadata.plugin.details]
+en = """
+Write :trax to open it.
+
+- Search among all the Trax packs and load up to four at a time.
+- Click a numbered pad to hear it, and then the lines to place it. The right button erases.
+- Play, pause, stop and jump 10 seconds. Click the times to start from there.
+- Save your songs in the plugin, or copy and paste them in Habbo format.
+
+It does not burn discs, and only you hear the music."""
+es = """
+Escribe :trax para abrirla.
+
+- Busca entre todos los packs de Trax y carga hasta cuatro a la vez.
+- Haz clic en un botón numerado para oírlo y luego en las líneas para colocarlo. El botón derecho borra.
+- Reproduce, pausa, para y salta 10 segundos. Haz clic en los tiempos para empezar desde ahí.
+- Guarda tus canciones en el plugin, o cópialas y pégalas en formato Habbo.
+
+No graba discos, y solo tú oyes la música."""
+pt = """
+Escreva :trax para abrir.
+
+- Procure entre todos os pacotes Trax e carregue até quatro por vez.
+- Clique num botão numerado para ouvir e depois nas linhas para colocar. O botão direito apaga.
+- Toque, pause, pare e pule 10 segundos. Clique nos tempos para começar dali.
+- Salve suas músicas no plugin, ou copie e cole no formato Habbo.
+
+Não grava CDs, e só você ouve a música."""
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+plugins = { git = "https://github.com/michyaraque/rustbbo" }
+
+[workspace]
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
