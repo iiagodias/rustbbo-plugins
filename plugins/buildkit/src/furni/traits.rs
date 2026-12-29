@@ -8,7 +8,6 @@ const STATE: &str = "@state";
 const HUNDREDTHS: f32 = 100.0;
 const HIGHEST: i32 = 8_000;
 const DIRECTIONS: f64 = 8.0;
-const WIDEST_TURN: f64 = 4.0;
 pub const STEP: f64 = 0.1;
 pub const SMALL_STEP: f64 = 0.01;
 
@@ -29,23 +28,21 @@ pub fn state_of(furni: &Furni) -> Option<i64> {
     furni.wired_values().into_iter().find(|known| known.name == STATE).map(|known| known.value)
 }
 
-fn between_sides(furni: &Furni) -> f64 {
-    let directions = furni.class.shape().map(|shape| shape.directions).unwrap_or_default();
-    let gaps = directions.windows(2).map(|sides| f64::from(sides[1] as i32 - sides[0] as i32));
-    gaps.fold(WIDEST_TURN, f64::min).max(1.0)
+/// The rotation of the wired: the place of its direction among those the furni has. One that looks to four sides goes from 0 to 3.
+fn rotation_of(furni: &Furni) -> Option<i32> {
+    let directions = furni.class.shape()?.directions;
+    directions.iter().position(|&direction| direction == furni.direction).map(|place| place as i32)
 }
 
-/// The hotel turns a furni to one of the directions it has, by its place among them. A number between two goes on to the next one.
+/// The rotation to send for the number the player wrote. After the last one comes the first.
 fn turned(furni: &Furni, number: f64) -> Option<i32> {
-    let directions = furni.class.shape()?.directions;
-    let sides: Vec<f64> = directions.iter().map(|&direction| f64::from(direction as i32)).collect();
-    let now = f64::from(furni.direction as i32);
-    let place = if number > now {
-        sides.iter().position(|&side| side >= number).unwrap_or(0)
-    } else {
-        sides.iter().rposition(|&side| side <= number).unwrap_or(sides.len().checked_sub(1)?)
+    let last = furni.class.shape()?.directions.len().checked_sub(1)? as i32;
+    let place = match number as i32 {
+        before if before < 0 => last,
+        after if after > last => 0,
+        place => place,
     };
-    (sides[place] != now).then_some(place as i32)
+    (rotation_of(furni) != Some(place)).then_some(place)
 }
 
 impl Trait {
@@ -79,7 +76,7 @@ impl Trait {
             Self::X => at(|tile| tile.x),
             Self::Y => at(|tile| tile.y),
             Self::Height => format!("{:.2}", furni.height),
-            Self::Rotation => (furni.direction as i32).to_string(),
+            Self::Rotation => rotation_of(furni).unwrap_or(furni.direction as i32).to_string(),
             Self::State => state_of(furni).unwrap_or_else(|| furni.state.into()).to_string(),
             Self::Id => furni.id.to_string(),
         }
@@ -105,11 +102,10 @@ impl Trait {
     }
 
     /// How much its arrows add. The height goes slower while Shift is held.
-    pub fn step(self, furni: &Furni) -> f64 {
+    pub fn step(self) -> f64 {
         match self {
             Self::Height if Modifier::Shift.is_held() => SMALL_STEP,
             Self::Height => STEP,
-            Self::Rotation => between_sides(furni),
             _ => 1.0,
         }
     }
@@ -124,7 +120,7 @@ impl Trait {
             Self::X => f64::from(Room.info()?.width - 1),
             Self::Y => f64::from(Room.info()?.length - 1),
             Self::Height => f64::from(HIGHEST) / f64::from(HUNDREDTHS),
-            Self::Rotation => return Some(-WIDEST_TURN..=DIRECTIONS),
+            Self::Rotation => return Some(-1.0..=DIRECTIONS),
             Self::State => f64::from(i32::MAX),
             Self::Id => return None,
         };

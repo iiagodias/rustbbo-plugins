@@ -125,7 +125,7 @@ fn draw_trait(ui: &mut Ui, furni: &Furni, part: Trait, (variable, is_known): (Op
 
 fn draw_number(ui: &mut Ui, furni: &Furni, part: Trait, (variable, range): (&str, RangeInclusive<f64>)) -> bool {
     let mut number = part.number(furni);
-    let field = ui.number("", &mut number, range).decimals(part.decimals()).step(part.step(furni));
+    let field = ui.number("", &mut number, range).decimals(part.decimals()).step(part.step());
     let is_changed = field.tip(part.label()).changed();
     let Some(value) = part.written(furni, number).filter(|_| is_changed) else { return false };
     furni.set_wired_value(variable, value);

@@ -49,7 +49,7 @@ fn what_cannot_be_changed_is_only_read() {
     client.happens(WiredVariables { variables: Vec::new() });
     let mut info = client.open_on(FurniInfo::INFO, &furni);
     assert!(info.shows("3") && info.shows("5") && info.shows(&furni.id.to_string()));
-    assert_eq!(info.value("Rotation"), "2");
+    assert_eq!(info.value("Rotation"), "1");
 }
 
 #[test]
@@ -102,8 +102,20 @@ fn a_variable_of_the_users_is_not_the_one_of_the_furni() {
 fn a_furni_turns_to_the_next_side_it_has() {
     let (_client, furni) = client(&[]);
     let turned = |direction, number| Trait::Rotation.written(&Furni { direction, ..furni.clone() }, number);
-    assert_eq!((turned(Direction::North, 1.0), turned(Direction::East, 1.0)), (Some(1), Some(0)));
-    assert_eq!((turned(Direction::East, 3.0), turned(Direction::North, -1.0)), (Some(0), Some(1)), "it goes around");
+    assert_eq!((turned(Direction::North, 1.0), turned(Direction::East, 0.0)), (Some(1), Some(0)));
+    assert_eq!((turned(Direction::East, 2.0), turned(Direction::North, -1.0)), (Some(0), Some(1)), "it goes around");
+    assert_eq!(turned(Direction::East, 1.0), None, "it is the one it has");
+}
+
+#[test]
+fn the_rotation_is_the_one_of_the_wired() {
+    let (mut client, furni) = client(&[]);
+    let sides = [Direction::North, Direction::East, Direction::South, Direction::West];
+    let shape = furni.class.shape().map(|shape| FurniShape { directions: sides.to_vec(), ..shape });
+    client.when(|| furni.class.shape(), shape);
+    let shown = |direction| Trait::Rotation.text(&Furni { direction, ..furni.clone() });
+    assert_eq!(sides.map(shown), ["0", "1", "2", "3"]);
+    assert_eq!(shown(Direction::NorthEast), "1", "it is not one of its sides");
 }
 
 #[test]

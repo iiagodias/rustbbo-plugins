@@ -2,7 +2,7 @@
 
 Tools to build rooms: exact values for each furni, and a bar with the ones you use most.
 
-Version 1.1.1 needs Rustbbo 1.4.0 or later.
+Version 1.1.2 needs Rustbbo 1.4.0 or later.
 
 ## Furni information
 
@@ -10,6 +10,9 @@ Select a furni of the floor to see its ID, position, height, rotation and state.
 
 Where you may edit the wired of the room, each one but the ID has two arrows. They send what the wired inspector sends when you change a
 value there. With Shift, the height changes by 0.01 instead of 0.1.
+
+The rotation is the `@rotation` of the wired, the same as in the wired inspector: the place of its direction among those the furni has. One
+that looks to four sides goes from 0 to 3.
 
 Click the ID to copy it.
 
