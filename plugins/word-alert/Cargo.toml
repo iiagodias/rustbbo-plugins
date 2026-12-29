@@ -1,0 +1,59 @@
+[package]
+name = "word-alert"
+version = "1.0.0"
+edition = "2024"
+authors = ["Forgle"]
+publish = false
+
+[package.metadata.plugin]
+icon = "icon.png"
+name = { en = "Word alert", es = "Alerta de palabras", pt = "Alerta de palavras" }
+description = { en = "Rings and colours the message when somebody says your name or your words", es = "Suena y colorea el mensaje cuando alguien dice tu nombre o tus palabras", pt = "Toca um som e colore a mensagem quando dizem seu nome ou suas palavras" }
+category = "chat"
+
+[package.metadata.plugin.details]
+en = """
+Write :alert-words and choose what to listen for: your name, and other words or phrases with commas between them.
+
+- Only whole words count: "ana" does not ring with "banana". Capitals and accents make no difference.
+- It colours the whole text or underlines only the word. Click the underlined word to open the window.
+- The sound plays once every 3 seconds at most.
+- The window keeps the last 30 mentions until you close the client.
+
+Only you see and hear it."""
+es = """
+Escribe :alerta y elige qué escuchar: tu nombre y otras palabras o frases separadas por comas.
+
+- Solo cuentan las palabras enteras: "ana" no suena con "banana". Las mayúsculas y los acentos dan igual.
+- Colorea todo el texto o subraya solo la palabra. Haz clic en la palabra subrayada para abrir la ventana.
+- El sonido se oye como mucho una vez cada 3 segundos.
+- La ventana guarda las últimas 30 menciones hasta que cierres el cliente.
+
+Solo tú lo ves y lo oyes."""
+pt = """
+Escreva :alerta e escolha o que escutar: seu nome e outras palavras ou frases separadas por vírgula.
+
+- Só contam palavras inteiras: "ana" não toca com "banana". Maiúsculas e acentos não fazem diferença.
+- Colore o texto todo ou sublinha só a palavra. Clique na palavra sublinhada para abrir a janela.
+- O som toca no máximo uma vez a cada 3 segundos.
+- A janela guarda as últimas 30 menções até você fechar o cliente.
+
+Só você vê e ouve."""
+
+[package.metadata.plugin.permissions]
+chat = { en = "To find your name and your words in the chat", es = "Para encontrar tu nombre y tus palabras en el chat", pt = "Para achar seu nome e suas palavras no chat" }
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+plugins = { git = "https://github.com/michyaraque/rustbbo" }
+
+[workspace]
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
