@@ -19,7 +19,8 @@ one thing with little code, and its README says which.
   has the permission `automation`, with a reason that says what it repeats and how it is stopped.
 - **It does not get things for free.**
 - **It is yours.** Pictures and code you may share. Say where they come from if they are not yours.
-- **It can be read.** The code is reviewed by a person: few dependencies, no `build.rs`, nothing downloaded while it is built.
+- **It can be read.** The code is reviewed by a person: names, comments and files in English, few dependencies, no `build.rs`,
+  nothing downloaded while it is built. The texts for the player can be in any language.
 
 ## After it is accepted
 
