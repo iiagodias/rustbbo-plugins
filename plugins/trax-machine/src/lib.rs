@@ -10,7 +10,6 @@ use song::{BAR_SECONDS, MOST_BARS, Note, Tune};
 use table::{COLUMNS, HEIGHT, ROWS_OF_PACKS, Spot, WIDTH};
 
 const JUMP: f32 = 10.0;
-const STALE_AFTER: f32 = 8.0;
 const LAST_FIRST_BAR: u32 = MOST_BARS - COLUMNS;
 const LONGEST_CODE: u32 = 8000;
 
@@ -39,7 +38,7 @@ struct TraxMachine {
     #[skip]
     search: String,
     #[skip]
-    names: Vec<(i32, String)>,
+    packs: Vec<TraxPack>,
     #[skip]
     code: Option<String>,
     #[skip]
@@ -47,31 +46,32 @@ struct TraxMachine {
     #[skip]
     is_playing: bool,
     #[skip]
-    is_heard: bool,
+    is_loading: bool,
+    #[skip]
+    has_failed: bool,
 }
 
 impl TraxMachine {
-    fn learn_names(&mut self) {
-        if self.names.is_empty() {
-            let name = |pack: i32| FurniClass::named(format!("sound_set_{pack}")).map(|class| class.name).filter(|name| !name.is_empty());
-            self.names = song::packs().map(|pack| (pack, name(pack).unwrap_or_else(|| format!("Trax {pack}")))).collect();
+    fn learn_packs(&mut self) {
+        if self.packs.is_empty() {
+            self.packs = Sounds.trax_packs();
         }
     }
 
-    fn name_of(&self, pack: i32) -> String {
-        self.names.iter().find(|(number, _)| *number == pack).map(|(_, name)| name.clone()).unwrap_or_default()
+    fn pack(&self, id: i32) -> Option<&TraxPack> {
+        self.packs.iter().find(|pack| pack.id == id)
     }
 
-    fn found_packs(&self) -> Vec<i32> {
+    fn found_packs(&self) -> Vec<&TraxPack> {
         let wanted = self.search.trim().to_lowercase();
-        self.names.iter().filter(|(_, name)| name.to_lowercase().contains(&wanted)).map(|(pack, _)| *pack).collect()
+        self.packs.iter().filter(|pack| pack.name.to_lowercase().contains(&wanted)).collect()
     }
 
     fn pages(&self) -> usize {
         self.found_packs().len().div_ceil(ROWS_OF_PACKS).max(1)
     }
 
-    fn shown_packs(&self) -> Vec<i32> {
+    fn shown_packs(&self) -> Vec<&TraxPack> {
         self.found_packs().into_iter().skip(self.page * ROWS_OF_PACKS).take(ROWS_OF_PACKS).collect()
     }
 
@@ -118,14 +118,13 @@ impl TraxMachine {
             }
             (Gesture::Pressed, Some(Spot::Before)) => self.page = self.page.saturating_sub(1),
             (Gesture::Pressed, Some(Spot::Pack(row))) => {
-                if let Some(&pack) = self.shown_packs().get(row) {
+                if let Some(pack) = self.shown_packs().get(row).map(|pack| pack.id) {
                     self.load(pack);
                 }
             }
             (Gesture::Pressed, Some(Spot::Eject(deck))) => self.decks[deck] = None,
             (Gesture::Pressed, Some(Spot::Pad(deck, pad))) => {
-                if let Some(pack) = self.decks[deck] {
-                    let sample = song::sample_of(pack, pad);
+                if let Some(sample) = self.decks[deck].and_then(|pack| self.pack(pack)?.samples.get(pad).copied()) {
                     self.chosen = Some(sample);
                     self.is_erasing = false;
                     Sounds.play_sample(sample);
@@ -149,17 +148,21 @@ impl TraxMachine {
         if !self.is_playing {
             return None;
         }
-        let is_new = |second: &f32| self.is_heard || (self.mark..self.mark + STALE_AFTER).contains(second);
-        let second = Sounds.trax_second().filter(is_new);
-        if let Some(second) = second {
-            self.is_heard = true;
-            self.show(second);
-        } else if self.is_heard {
-            self.is_playing = false;
-            self.is_heard = false;
-            self.mark = 0.0;
+        let state = Sounds.trax();
+        self.is_loading = state == Some(TraxState::Loading);
+        self.has_failed = state == Some(TraxState::Failed);
+        match state {
+            Some(TraxState::Playing(second)) => {
+                self.show(second);
+                return Some(second);
+            }
+            Some(TraxState::Loading) => {}
+            Some(TraxState::Over | TraxState::Failed) | None => {
+                self.is_playing = false;
+                self.mark = 0.0;
+            }
         }
-        second
+        None
     }
 
     fn seconds(&self) -> f32 {
@@ -171,7 +174,7 @@ impl TraxMachine {
             self.mark = 0.0;
         }
         self.is_playing = true;
-        self.is_heard = false;
+        self.is_loading = true;
         self.show(self.mark);
         Sounds.play_trax(self.song.write(), self.mark);
     }
@@ -179,7 +182,8 @@ impl TraxMachine {
     fn pause(&mut self, second: Option<f32>) {
         self.mark = second.unwrap_or(self.mark);
         self.is_playing = false;
-        self.is_heard = false;
+        self.is_loading = false;
+        self.has_failed = false;
         Sounds.stop_trax();
     }
 
@@ -229,8 +233,10 @@ impl TraxMachine {
             ui.toggle("Eraser", &mut self.is_erasing);
         });
         let is_measuring = self.chosen.is_some_and(|sample| !self.bars.contains_key(&sample));
-        if is_measuring || self.is_playing && !self.is_heard {
+        if is_measuring || self.is_loading {
             ui.text("Loading the sounds…").small();
+        } else if self.has_failed {
+            ui.text("One of the sounds did not arrive. Play it again").small().color(Color::RED);
         } else if self.chosen.is_none() {
             ui.text("Click a pad to hear it, and then the lines below to place it. The right button erases").small();
         }
@@ -239,7 +245,7 @@ impl TraxMachine {
     fn draw_code(&mut self, ui: &mut Ui) {
         let mut code = self.code.clone().unwrap_or_else(|| self.song.write());
         if ui.input("Music in Habbo format", &mut code).longest(LONGEST_CODE).changed() {
-            match Tune::read(&code) {
+            match Tune::read(&code, &self.packs) {
                 Some(song) => self.change_song(song),
                 None => self.code = Some(code),
             }
@@ -294,7 +300,7 @@ impl TraxMachine {
     #[window("Trax Machine", width = 592)]
     #[command("trax")]
     fn machine(&mut self, ui: &mut Ui) {
-        self.learn_names();
+        self.learn_packs();
         self.learn_length();
         let second = self.follow();
         if ui.input("Search a pack", &mut self.search).longest(30).changed() {
@@ -323,13 +329,12 @@ mod tests {
     const FIRST_PAD: (i32, i32) = (165, 40);
 
     fn machine(song: &str) -> Client<TraxMachine> {
-        let song = Tune::read(song).unwrap_or_default();
+        let packs = song::tests::packs();
+        let song = Tune::read(song, &packs).unwrap_or_default();
         let mut client = Client::with(TraxMachine { song, ..Default::default() });
-        for pack in song::packs() {
-            client.when(|| FurniClass::named(format!("sound_set_{pack}")), None);
-        }
+        client.when(|| Sounds.trax_packs(), packs);
         client.when(|| Sounds.sample_seconds(1), Some(4.0));
-        client.when(|| Sounds.trax_second(), None);
+        client.when(|| Sounds.trax(), Some(TraxState::Loading));
         client
     }
 
@@ -349,10 +354,10 @@ mod tests {
         let mut client = machine("1:1,8");
         client.open(TraxMachine::MACHINE).click_canvas((30 + 22 * 3, 255)).click("play.png");
         assert!(client.did(|| Sounds.play_trax("1:1,8:2:0,1:3:0,1:4:0,1", 6.0)));
-        client.when(|| Sounds.trax_second(), Some(7.0));
+        client.when(|| Sounds.trax(), Some(TraxState::Playing(7.0)));
         client.wait(Duration::from_secs(1));
         assert!(client.open(TraxMachine::MACHINE).shows("pause.png"));
-        client.when(|| Sounds.trax_second(), None);
+        client.when(|| Sounds.trax(), Some(TraxState::Over));
         client.wait(Duration::from_secs(1));
         assert!(!client.plugin().is_playing);
     }
@@ -362,7 +367,7 @@ mod tests {
         const SONG: &str = "1:1,20:2:0,1:3:0,1:4:0,1";
         let mut client = machine("1:1,20");
         client.open(TraxMachine::MACHINE).click("play.png");
-        client.when(|| Sounds.trax_second(), Some(4.5));
+        client.when(|| Sounds.trax(), Some(TraxState::Playing(4.5)));
         client.open(TraxMachine::MACHINE).click("pause.png");
         assert!(client.did(|| Sounds.stop_trax()));
         client.open(TraxMachine::MACHINE).click("play.png");
@@ -376,19 +381,30 @@ mod tests {
         const SONG: &str = "1:1,20:2:0,1:3:0,1:4:0,1";
         let mut client = machine("1:1,20");
         client.open(TraxMachine::MACHINE).click("play.png");
-        client.when(|| Sounds.trax_second(), Some(4.0));
+        client.when(|| Sounds.trax(), Some(TraxState::Playing(4.0)));
         client.open(TraxMachine::MACHINE).click("next.png");
         assert!(client.did(|| Sounds.play_trax(SONG, 14.0)));
+        client.when(|| Sounds.trax(), Some(TraxState::Loading));
         client.wait(Duration::from_secs(1));
-        assert!(client.plugin().is_playing && !client.plugin().is_heard, "the place of before is not the new one");
-        client.when(|| Sounds.trax_second(), Some(14.0));
+        assert!(client.open(TraxMachine::MACHINE).shows("Loading the sounds"));
+        client.when(|| Sounds.trax(), Some(TraxState::Playing(14.0)));
         client.wait(Duration::from_secs(1));
-        client.when(|| Sounds.trax_second(), Some(35.0));
+        client.when(|| Sounds.trax(), Some(TraxState::Playing(35.0)));
         client.open(TraxMachine::MACHINE).click("next.png");
         assert!(client.did(|| Sounds.play_trax(SONG, 38.0)));
-        client.when(|| Sounds.trax_second(), None);
+        client.when(|| Sounds.trax(), Some(TraxState::Loading));
         client.open(TraxMachine::MACHINE).click("back.png");
         assert!(client.did(|| Sounds.play_trax(SONG, 28.0)));
+    }
+
+    #[test]
+    fn a_song_that_cannot_be_heard_says_so() {
+        let mut client = machine("1:1,8");
+        client.open(TraxMachine::MACHINE).click("play.png");
+        client.when(|| Sounds.trax(), Some(TraxState::Failed));
+        client.wait(Duration::from_secs(1));
+        assert!(!client.plugin().is_playing);
+        assert!(client.open(TraxMachine::MACHINE).shows("did not arrive"));
     }
 
     #[test]
@@ -414,7 +430,7 @@ mod tests {
     #[test]
     fn a_pack_goes_to_the_free_deck() {
         let mut client = machine("");
-        client.open(TraxMachine::MACHINE).click_canvas((260, 12)).click_canvas((120, 130)).click_canvas((20, 50));
+        client.open(TraxMachine::MACHINE).click_canvas((260, 12)).click_canvas((120, 130)).click_canvas((20, 86));
         assert_eq!(client.plugin().decks, [Some(1), Some(5), Some(3), Some(4)]);
     }
 }

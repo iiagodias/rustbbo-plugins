@@ -3,28 +3,11 @@ use plugins::prelude::*;
 pub const CHANNELS: usize = 4;
 pub const MOST_BARS: u32 = 150;
 pub const BAR_SECONDS: f32 = 2.0;
-const PADS: i32 = 9;
-const NUMBERED_PACKS: i32 = 72;
-const SPECIAL_PACKS: [(i32, i32); 2] = [(80, 737), (81, 746)];
 const SILENCE: i32 = 0;
 const ROUND_UP: f32 = 0.875;
 
-pub fn packs() -> impl Iterator<Item = i32> {
-    (1..=NUMBERED_PACKS).chain(SPECIAL_PACKS.map(|(pack, _)| pack))
-}
-
-pub fn sample_of(pack: i32, pad: i32) -> i32 {
-    let first = SPECIAL_PACKS.iter().find(|(special, _)| *special == pack).map_or((pack - 1) * PADS + 1, |(_, first)| *first);
-    first + pad
-}
-
-pub fn place_of(sample: i32) -> Option<(i32, i32)> {
-    let special = SPECIAL_PACKS.iter().find(|(_, first)| (*first..first + PADS).contains(&sample));
-    match special {
-        Some((pack, first)) => Some((*pack, sample - first)),
-        None if (1..=NUMBERED_PACKS * PADS).contains(&sample) => Some(((sample - 1) / PADS + 1, (sample - 1) % PADS)),
-        None => None,
-    }
+pub fn place_of(packs: &[TraxPack], sample: i32) -> Option<(&TraxPack, usize)> {
+    packs.iter().find_map(|pack| Some((pack, pack.samples.iter().position(|own| *own == sample)?)))
 }
 
 pub fn bars_of(seconds: f32) -> u32 {
@@ -93,7 +76,7 @@ impl Tune {
         (0..CHANNELS).map(channel).collect::<Vec<_>>().join(":")
     }
 
-    pub fn read(text: &str) -> Option<Self> {
+    pub fn read(text: &str, packs: &[TraxPack]) -> Option<Self> {
         let parts: Vec<_> = text.trim().trim_end_matches(':').split(':').collect();
         let mut song = Self::default();
         for pair in parts.chunks(2) {
@@ -107,7 +90,7 @@ impl Tune {
                     return None;
                 }
                 if sample != SILENCE {
-                    place_of(sample)?;
+                    place_of(packs, sample)?;
                     if bars == 0 || !song.put(Note { channel, start, bars, sample }) {
                         return None;
                     }
@@ -120,8 +103,19 @@ impl Tune {
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
+
+    pub fn packs() -> Vec<TraxPack> {
+        let pack = |(id, first): (i32, i32)| TraxPack {
+            id,
+            name: format!("Pack {id}"),
+            code: format!("sound_set_{id}"),
+            color: Color::GREEN,
+            samples: (first..first + 9).collect(),
+        };
+        [(81, 746), (1, 1), (2, 10), (3, 19), (4, 28), (5, 37)].map(pack).into()
+    }
 
     fn note(channel: usize, start: u32, bars: u32, sample: i32) -> Note {
         Note { channel, start, bars, sample }
@@ -132,7 +126,7 @@ mod tests {
         let song = Tune { notes: vec![note(0, 0, 4, 10), note(0, 6, 2, 11), note(3, 1, 1, 754)] };
         let text = song.write();
         assert_eq!(text, "1:10,4;0,2;11,2:2:0,1:3:0,1:4:0,1;754,1");
-        assert_eq!(Tune::read(&text), Some(song));
+        assert_eq!(Tune::read(&text, &packs()), Some(song));
     }
 
     #[test]
@@ -140,7 +134,7 @@ mod tests {
         for text in
             ["", "hello", "1", "1:4", "5:1,1", "0:1,1", "1:700,1", "1:-1,1", "1:1,0", "1:1,4294967295", "1:0,150;1,1", "1:1,2:1:1,2"]
         {
-            assert_eq!(Tune::read(text), None, "{text}");
+            assert_eq!(Tune::read(text, &packs()), None, "{text}");
         }
     }
 
@@ -155,14 +149,10 @@ mod tests {
     }
 
     #[test]
-    fn every_pad_has_its_own_sample() {
-        for pack in packs() {
-            for pad in 0..PADS {
-                assert_eq!(place_of(sample_of(pack, pad)), Some((pack, pad)));
-            }
-        }
-        assert_eq!([sample_of(1, 0), sample_of(72, 8), sample_of(80, 1)], [1, 648, 738]);
-        assert_eq!(place_of(700), None);
+    fn a_sample_is_found_in_its_pack() {
+        let packs = packs();
+        let place = |sample| place_of(&packs, sample).map(|(pack, pad)| (pack.id, pad));
+        assert_eq!([1, 18, 746, 700].map(place), [Some((1, 0)), Some((2, 8)), Some((81, 0)), None]);
     }
 
     #[test]

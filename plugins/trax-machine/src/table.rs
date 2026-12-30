@@ -1,8 +1,8 @@
 use plugins::prelude::*;
 
 use crate::TraxMachine;
-use crate::look::{MODULE, color_of, draw_module, draw_symbol, lit};
-use crate::song::{BAR_SECONDS, CHANNELS, MOST_BARS, place_of, sample_of};
+use crate::look::{MODULE, draw_module, draw_symbol, lit};
+use crate::song::{BAR_SECONDS, CHANNELS, MOST_BARS, place_of};
 
 pub const WIDTH: u32 = 560;
 pub const HEIGHT: u32 = 268;
@@ -14,6 +14,7 @@ const DECK: (i32, i32, i32, i32) = (152, 8, 101, 114);
 const DECK_WIDTH: i32 = 97;
 const PADS_AT: (i32, i32) = (13, 32);
 const PAD: i32 = 24;
+const PADS: usize = 9;
 const LINE: (i32, i32) = (24, 150);
 const CELL: i32 = 22;
 const ROW: i32 = 25;
@@ -33,7 +34,7 @@ pub enum Spot {
     Before,
     After,
     Eject(usize),
-    Pad(usize, i32),
+    Pad(usize, usize),
     Bar(usize, u32),
     Ruler(u32),
 }
@@ -63,7 +64,7 @@ pub fn spot_at(at: Point) -> Option<Spot> {
     }
     let column = cell_of(at.x, DECK.0 + deck * DECK.2 + PADS_AT.0, PAD, 3)?;
     let row = cell_of(at.y, DECK.1 + PADS_AT.1, PAD, 3)?;
-    Some(Spot::Pad(deck as usize, row * 3 + column))
+    Some(Spot::Pad(deck as usize, (row * 3 + column) as usize))
 }
 
 pub fn lines_of(name: &str) -> [String; 2] {
@@ -114,8 +115,8 @@ impl TraxMachine {
         panel(draw, (PACK.0 - 2, PACK.1 - 4), (PACK.2 as u32 + 4, 114), DARK);
         for (row, pack) in self.shown_packs().into_iter().enumerate() {
             let y = PACK.1 + row as i32 * PACK.3;
-            draw.furni_icon(format!("sound_set_{pack}"), (PACK.0 + 16, y + 16));
-            let [first, second] = lines_of(&self.name_of(pack));
+            draw.furni_icon(&pack.code, (PACK.0 + 16, y + 16));
+            let [first, second] = lines_of(&pack.name);
             draw.text(first, (PACK.0 + 34, y + 3)).size(10).color(Color::WHITE);
             draw.text(second, (PACK.0 + 34, y + 15)).size(10).color(Color::WHITE);
         }
@@ -130,19 +131,19 @@ impl TraxMachine {
         let x = DECK.0 + deck as i32 * DECK.2;
         panel(draw, (x, DECK.1), (DECK_WIDTH as u32, DECK.3 as u32), PANEL);
         panel(draw, (x + 3, DECK.1 + 3), (DECK_WIDTH as u32 - 6, 20), HOLE);
-        let pack = self.decks[deck];
+        let pack = self.decks[deck].and_then(|pack| self.pack(pack));
         if let Some(pack) = pack {
-            draw.text(shortened(&self.name_of(pack), 13), (x + 7, DECK.1 + 7)).size(10).color(Color::WHITE);
+            draw.text(shortened(&pack.name, 13), (x + 7, DECK.1 + 7)).size(10).color(Color::WHITE);
         }
-        for pad in 0..9 {
-            let corner = (x + PADS_AT.0 + pad % 3 * PAD, DECK.1 + PADS_AT.1 + pad / 3 * PAD);
+        for pad in 0..PADS {
+            let (column, row) = ((pad % 3) as i32, (pad / 3) as i32);
+            let corner = (x + PADS_AT.0 + column * PAD, DECK.1 + PADS_AT.1 + row * PAD);
             let Some(pack) = pack else {
                 draw.rect(corner, (MODULE as u32, MODULE as u32)).color(HOLE).border(EDGE).round(4);
                 continue;
             };
-            let color = color_of(pack);
-            let is_chosen = self.chosen == Some(sample_of(pack, pad));
-            draw_module(draw, pad, if is_chosen { lit(color) } else { color }, corner);
+            let is_chosen = self.chosen.is_some() && self.chosen == pack.samples.get(pad).copied();
+            draw_module(draw, pad, if is_chosen { lit(pack.color) } else { pack.color }, corner);
         }
     }
 
@@ -159,8 +160,8 @@ impl TraxMachine {
         for note in self.song.notes.iter().filter(|note| note.start < shown.end && note.end() > shown.start) {
             let (start, end) = (note.start.max(shown.start) - shown.start, note.end().min(shown.end) - shown.start);
             let corner = (LINE.0 + start as i32 * CELL, LINE.1 + note.channel as i32 * ROW);
-            let Some((pack, pad)) = place_of(note.sample) else { continue };
-            draw.rect(corner, ((end - start) * CELL as u32 - 1, ROW as u32 - 3)).color(color_of(pack)).border(EDGE).round(3);
+            let Some((pack, pad)) = place_of(&self.packs, note.sample) else { continue };
+            draw.rect(corner, ((end - start) * CELL as u32 - 1, ROW as u32 - 3)).color(pack.color).border(EDGE).round(3);
             draw_symbol(draw, pad, corner);
         }
         for bar in shown.filter(|bar| bar % 5 == 0 && *bar < MOST_BARS) {
