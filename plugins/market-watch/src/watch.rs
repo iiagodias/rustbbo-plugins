@@ -2,6 +2,8 @@ use std::collections::BTreeMap;
 
 use plugins::prelude::*;
 
+use crate::price::Price;
+
 /// How long the same furni is left alone after asking for it.
 pub const REST: Duration = Duration::from_secs(60);
 
@@ -14,29 +16,7 @@ pub struct Watch {
     pub most: i32,
 }
 
-/// What the marketplace says of a furni.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct Price {
-    /// What it has cost these last days, when somebody bought one.
-    pub usual: Option<i32>,
-    /// The cheapest one now, when there is one.
-    pub cheapest: Option<i32>,
-}
-
-impl Price {
-    pub fn of(prices: &MarketPrices) -> Self {
-        Self {
-            usual: (prices.average > 0).then_some(prices.average),
-            cheapest: (prices.offers > 0 && prices.lowest > 0).then_some(prices.lowest),
-        }
-    }
-
-    pub fn is_up_to(self, most: i32) -> bool {
-        self.cheapest.is_some_and(|cheapest| cheapest <= most)
-    }
-}
-
-/// What is known of the furni that are watched, while the client is open.
+/// What is known of the furni that were clicked or are watched, while the client is open.
 #[derive(Debug, Default)]
 pub struct Lookout {
     asked: BTreeMap<String, Duration>,
@@ -48,6 +28,24 @@ pub struct Lookout {
 impl Lookout {
     pub fn price(&self, code: &str) -> Option<Price> {
         self.prices.get(code).copied()
+    }
+
+    pub fn learn(&mut self, code: &str, price: Price) {
+        self.prices.insert(code.to_owned(), price);
+    }
+
+    /// How long ago the hotel was asked for it.
+    pub fn waited(&self, code: &str, now: Duration) -> Option<Duration> {
+        self.asked.get(code).map(|&since| now.saturating_sub(since))
+    }
+
+    /// Whether to ask for it again, when what is known is older than this. If so, it counts as asked from now on.
+    pub fn is_old(&mut self, code: &str, age: Duration, now: Duration) -> bool {
+        let is_old = self.waited(code, now).is_none_or(|waited| waited >= age);
+        if is_old {
+            self.asked.insert(code.to_owned(), now);
+        }
+        is_old
     }
 
     /// The furni that has waited longest, when its rest is over. It counts as asked from now on.
@@ -63,9 +61,8 @@ impl Lookout {
         Some(code)
     }
 
-    /// Writes down a price, and gives it back when the player has to know it.
+    /// Gives the price back when the player has to know it.
     pub fn hear(&mut self, watch: &Watch, price: Price) -> Option<i32> {
-        self.prices.insert(watch.code.clone(), price);
         let Some(cheapest) = price.cheapest.filter(|_| price.is_up_to(watch.most)) else {
             self.told.remove(&watch.code);
             return None;
@@ -76,9 +73,9 @@ impl Lookout {
             .then_some(cheapest)
     }
 
+    /// Starts again with a furni: it is asked for soon, and its price is told again.
     pub fn forget(&mut self, code: &str) {
         self.asked.remove(code);
-        self.prices.remove(code);
         self.told.remove(code);
     }
 }
@@ -97,30 +94,9 @@ mod tests {
 
     fn at(cheapest: i32) -> Price {
         Price {
-            usual: None,
             cheapest: Some(cheapest),
+            ..Default::default()
         }
-    }
-
-    #[test]
-    fn the_cheapest_only_counts_while_there_are_offers() {
-        let prices = |average, lowest, offers| MarketPrices {
-            name: "Throne".into(),
-            class: "throne".into(),
-            average,
-            lowest,
-            offers,
-            days: Vec::new(),
-        };
-        assert_eq!(
-            Price::of(&prices(50, 40, 2)),
-            Price {
-                usual: Some(50),
-                cheapest: Some(40)
-            }
-        );
-        assert_eq!(Price::of(&prices(0, 40, 0)), Price::default());
-        assert!(at(40).is_up_to(40) && !at(41).is_up_to(40) && !Price::default().is_up_to(40));
     }
 
     #[test]
@@ -149,5 +125,15 @@ mod tests {
         assert_eq!(next(59), None);
         assert_eq!(next(65).as_deref(), Some("a"));
         assert_eq!(next(70).as_deref(), Some("b"));
+    }
+
+    #[test]
+    fn what_was_just_asked_is_not_asked_again() {
+        let (mut lookout, watches) = (Lookout::default(), [watch("throne", 1)]);
+        let at = Duration::from_secs;
+        assert!(lookout.is_old("throne", REST, at(0)) && !lookout.is_old("throne", REST, at(59)));
+        assert_eq!(lookout.next(&watches, at(59)), None);
+        assert_eq!(lookout.next(&watches, at(60)).as_deref(), Some("throne"));
+        assert!(!lookout.is_old("throne", REST, at(61)));
     }
 }

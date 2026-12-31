@@ -1,8 +1,15 @@
+mod price;
 mod watch;
 
 use plugins::prelude::*;
 
-use self::watch::{Lookout, Price, Watch};
+use self::price::{Price, is_credits, is_lent};
+use self::watch::{Lookout, REST, Watch};
+
+/// How long a price is good for the information of a furni, and how long it can take to arrive.
+const FRESH: Duration = Duration::from_secs(600);
+const PATIENCE: Duration = Duration::from_secs(6);
+const COIN: u32 = 16;
 
 const MOST_WATCHES: usize = 20;
 const DEAREST: i32 = 1_000_000;
@@ -68,10 +75,20 @@ impl Draft {
             .ok()
             .filter(|most| (1..=DEAREST).contains(most))
     }
+
+    /// Writes down its price, and offers it as the most to pay when nothing is written yet.
+    fn hear(&mut self, price: Price) {
+        self.price = Some(price);
+        if self.most.is_empty()
+            && let Some(first) = price.usual.or(price.cheapest)
+        {
+            self.most = first.to_string();
+        }
+    }
 }
 
 #[plugin]
-struct MarketAlert {
+struct MarketWatch {
     watches: Vec<Watch>,
     #[default(true)]
     rings: bool,
@@ -92,7 +109,7 @@ struct MarketAlert {
     is_page_asked: bool,
 }
 
-impl MarketAlert {
+impl MarketWatch {
     /// Opens the marketplace of the client with the name of a furni ready to paste. The client gives what `Market.ask` finds only to
     /// the plugin, so the page cannot be searched from here.
     fn show_marketplace(&mut self, name: &str) {
@@ -107,17 +124,43 @@ impl MarketAlert {
         }
     }
 
+    /// Asks for a price, unless what is known is not that old.
+    fn ask(&mut self, code: &str, age: Duration) {
+        if self.lookout.is_old(code, age, Clock.open_for()) {
+            Market.ask_prices(code);
+        }
+    }
+
     fn choose(&mut self, class: FurniClass) {
-        Market.ask_prices(&class.code);
+        self.ask(&class.code, REST);
         self.words.clear();
         self.found.clear();
         let watch = self.watches.iter().find(|watch| watch.code == class.code);
         let most = watch.map_or_else(String::new, |watch| watch.most.to_string());
-        self.draft = Some(Draft {
+        let price = self.lookout.price(&class.code);
+        let mut draft = Draft {
             class,
             most,
             price: None,
-        });
+        };
+        if let Some(price) = price {
+            draft.hear(price);
+        }
+        self.draft = Some(draft);
+    }
+
+    fn price_of(&mut self, ui: &mut Ui, code: &str) {
+        self.ask(code, FRESH);
+        let waited = self.lookout.waited(code, Clock.open_for());
+        match self.lookout.price(code) {
+            Some(price) => price_box(ui, price),
+            None if waited.is_some_and(|waited| waited < PATIENCE) => {
+                ui.text("Looking for its price…").small();
+            }
+            None => {
+                ui.text("The marketplace does not say its price").small();
+            }
+        }
     }
 
     fn is_watched(&self, code: &str) -> bool {
@@ -260,6 +303,32 @@ impl MarketAlert {
     }
 }
 
+fn coin(ui: &mut Ui) {
+    ui.canvas(COIN, COIN, |draw| {
+        draw.client_image("pursearea_credits_icon", (0, 0));
+    });
+}
+
+fn price_box(ui: &mut Ui, price: Price) {
+    if let Some(usual) = price.usual {
+        ui.row(|ui| {
+            coin(ui);
+            ui.text(usual).bold();
+        });
+        if price.has_few_sales() {
+            ui.text("From few sales").small();
+        }
+    } else {
+        ui.text("Without recent sales");
+    }
+    match price.cheapest {
+        Some(cheapest) => ui
+            .text(format!("{} for sale, from {cheapest}", price.offers))
+            .small(),
+        None => ui.text("None for sale now").small(),
+    };
+}
+
 /// The page of the marketplace: the one with its name, or the first of those inside when it is a whole section.
 fn marketplace_of(pages: &ShopPages) -> Option<i32> {
     let name = Hotel.text(MARKETPLACE).unwrap_or_default();
@@ -285,24 +354,28 @@ fn told(price: Option<Price>) -> String {
         Some(Price {
             cheapest: Some(cheapest),
             usual: Some(usual),
+            ..
         }) => format!("Now {cheapest}c, usually {usual}c"),
         Some(Price {
             cheapest: Some(cheapest),
             usual: None,
+            ..
         }) => format!("Now {cheapest}c"),
         Some(Price {
             cheapest: None,
             usual: Some(usual),
+            ..
         }) => format!("None for sale, usually {usual}c"),
         Some(Price {
             cheapest: None,
             usual: None,
+            ..
         }) => "None for sale".into(),
     }
 }
 
 #[events]
-impl Events for MarketAlert {
+impl Events for MarketWatch {
     fn shop_pages(&mut self, pages: &ShopPages) {
         if !std::mem::take(&mut self.is_page_asked) {
             return;
@@ -316,17 +389,13 @@ impl Events for MarketAlert {
 
     fn market_prices(&mut self, prices: &MarketPrices) {
         let price = Price::of(prices);
+        self.lookout.learn(&prices.class, price);
         if let Some(draft) = self
             .draft
             .as_mut()
             .filter(|draft| draft.class.code == prices.class)
         {
-            draft.price = Some(price);
-            if draft.most.is_empty()
-                && let Some(first) = price.usual.or(price.cheapest)
-            {
-                draft.most = first.to_string();
-            }
+            draft.hear(price);
         }
         let Some(watch) = self.watches.iter().find(|watch| watch.code == prices.class) else {
             return;
@@ -342,7 +411,7 @@ impl Events for MarketAlert {
 }
 
 #[actions]
-impl MarketAlert {
+impl MarketWatch {
     /// Looks at one furni each time, so that the hotel is never asked for many at once.
     #[every(Duration::from_secs(5))]
     fn look(&mut self) {
@@ -351,9 +420,13 @@ impl MarketAlert {
         }
     }
 
-    /// The bell in the details of the furni that is selected.
-    #[panel(Panel::Furni, "Marketplace alert")]
-    fn bell(&mut self, ui: &mut Ui, furni: Furni) {
+    /// What the furni that is selected is worth, and the bell of its alert. One of the Builders Club has no price, but the player can
+    /// want one of their own.
+    #[panel(Panel::Furni, "Marketplace", if !is_credits(&furni.class.code))]
+    fn about(&mut self, ui: &mut Ui, furni: Furni) {
+        if !is_lent(&furni) {
+            self.price_of(ui, &furni.class.code);
+        }
         let words = if self.is_watched(&furni.class.code) {
             "Change alert"
         } else {

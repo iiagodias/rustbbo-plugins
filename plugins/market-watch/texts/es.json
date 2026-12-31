@@ -35,5 +35,11 @@
   "Tells you when somebody sells it for the price you want": "Te avisa cuando alguien lo vende por el precio que quieres",
   "Change alert": "Cambiar alerta",
   "The shop has no marketplace now": "La tienda no tiene el mercadillo ahora",
+  "Marketplace": "Mercadillo",
+  "The marketplace does not say its price": "El mercadillo no dice su precio",
+  "From few sales": "De pocas ventas",
+  "Without recent sales": "Sin ventas recientes",
+  "{} for sale, from {}": "{} a la venta, desde {}",
+  "None for sale now": "Ninguno a la venta ahora",
   "Open the shop": "Abrir la tienda"
 }
