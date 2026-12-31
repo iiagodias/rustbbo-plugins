@@ -1,0 +1,57 @@
+[package]
+name = "trade-calculator"
+version = "1.0.0"
+edition = "2024"
+authors = ["Forgle"]
+publish = false
+
+[package.metadata.plugin]
+icon = "icon.png"
+name = { en = "Trade calculator", es = "Calculadora de tradeos", pt = "Calculadora de trocas" }
+description = { en = "Adds up what each side of a trade is worth and warns you when you give more than you get", es = "Suma lo que vale cada lado de un tradeo y te avisa cuando das más de lo que recibes", pt = "Soma quanto vale cada lado da troca e avisa quando você dá mais do que recebe" }
+category = "trading"
+
+[package.metadata.plugin.details]
+en = """
+While a trade is open, the column on the right says who gives more. Write :trade-value to see each furni.
+
+- Each furni has its average price in the marketplace, and coins and bars count as credits.
+- It says how much you win or lose, and you choose which difference is still fair.
+- It tells you when a price comes from few sales, or when there are none.
+
+The marketplace is a guide: rare furni are seldom sold there. The plugin never accepts, changes or closes a trade."""
+es = """
+Mientras hay un tradeo abierto, la columna de la derecha dice quién da más. Escribe :calculadora para ver cada furni.
+
+- Cada furni tiene su precio medio en el mercadillo, y las monedas y lingotes cuentan como créditos.
+- Dice cuánto ganas o pierdes, y tú eliges qué diferencia sigue siendo justa.
+- Avisa cuando un precio sale de pocas ventas, o cuando no hay ninguna.
+
+El mercadillo es una guía: los furnis raros se venden poco allí. El plugin nunca acepta, cambia ni cierra un tradeo."""
+pt = """
+Durante a troca, a coluna da direita diz quem dá mais. Escreva :calculadora para ver cada mobi.
+
+- Cada mobi tem seu preço médio na Feira, e moedas e barras contam como créditos.
+- Diz quanto você ganha ou perde, e você escolhe qual diferença ainda é justa.
+- Avisa quando um preço vem de poucas vendas, ou quando não há nenhuma.
+
+A Feira é um guia: mobis raros vendem pouco por lá. O plugin nunca aceita, muda ou fecha uma troca."""
+
+[package.metadata.plugin.permissions]
+see_trade = { en = "To add up what each side offers", es = "Para sumar lo que ofrece cada lado", pt = "Para somar o que cada lado oferece" }
+shop = { en = "To look up the prices of the marketplace. It buys nothing", es = "Para consultar los precios del mercadillo. No compra nada", pt = "Para consultar os preços da Feira. Não compra nada" }
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+plugins = { git = "https://github.com/michyaraque/rustbbo" }
+
+[workspace]
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
