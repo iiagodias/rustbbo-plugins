@@ -1,0 +1,56 @@
+[package]
+name = "furni-prices"
+version = "1.0.0"
+edition = "2024"
+authors = ["Forgle"]
+publish = false
+
+[package.metadata.plugin]
+icon = "icon.png"
+name = { en = "Furni prices", es = "Precios de furnis", pt = "Preços dos mobis" }
+description = { en = "Click a furni and see what it is worth in the marketplace", es = "Haz clic en un furni y mira cuánto vale en el mercadillo", pt = "Clique em um mobi e veja quanto ele vale na Feira" }
+category = "trading"
+
+[package.metadata.plugin.details]
+en = """
+Click any furni of a room: its information also says its price in the marketplace.
+
+- The average of the last sales, in credits.
+- The cheapest one for sale now, and how many there are.
+- It tells you when a price comes from few sales, or when there are none.
+
+The furni of the Builders Club have no price, so nothing is added to them."""
+es = """
+Haz clic en cualquier furni de una sala: su información también dice su precio en el mercadillo.
+
+- La media de las últimas ventas, en créditos.
+- El más barato a la venta ahora, y cuántos hay.
+- Avisa cuando un precio sale de pocas ventas, o cuando no hay ninguna.
+
+Los furnis del Builders Club no tienen precio, así que en ellos no se añade nada."""
+pt = """
+Clique em qualquer mobi de um quarto: a caixa de detalhes também diz o preço dele na Feira.
+
+- A média das últimas vendas, em créditos.
+- O mais barato à venda agora, e quantos há.
+- Avisa quando um preço vem de poucas vendas, ou quando não há nenhuma.
+
+Os mobis do Clube do Arquiteto não têm preço, então neles nada aparece."""
+
+[package.metadata.plugin.permissions]
+shop = { en = "To look up the prices of the marketplace. It buys nothing", es = "Para consultar los precios del mercadillo. No compra nada", pt = "Para consultar os preços da Feira. Não compra nada" }
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+plugins = { git = "https://github.com/michyaraque/rustbbo" }
+
+[workspace]
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
