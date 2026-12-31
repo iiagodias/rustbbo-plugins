@@ -1,0 +1,57 @@
+[package]
+name = "market-alert"
+version = "1.0.0"
+edition = "2024"
+authors = ["Forgle"]
+publish = false
+
+[package.metadata.plugin]
+icon = "icon.png"
+name = { en = "Marketplace alert", es = "Alerta del mercadillo", pt = "Alerta da Feira" }
+description = { en = "Choose a furni and a price, and it tells you when somebody sells it for that or less", es = "Elige un furni y un precio, y te avisa cuando alguien lo vende por eso o menos", pt = "Escolha um mobi e um preço, e ele avisa quando alguém vender por esse valor ou menos" }
+category = "trading"
+
+[package.metadata.plugin.details]
+en = """
+Write :market-alert, look for a furni by its name and say up to how much you would pay.
+
+- When somebody sells it for that price or less, you get a notification and a sound.
+- It tells you once for each price, and again only when a cheaper one appears.
+- There is a bell in the details of each furni of the room too.
+
+It looks at one furni every 5 seconds, and at the same one once a minute at most, while the client is open. It never buys: that is up to you."""
+es = """
+Escribe :alerta-mercadillo, busca un furni por su nombre y di hasta cuánto pagarías.
+
+- Cuando alguien lo vende por ese precio o menos, recibes una notificación y un sonido.
+- Te avisa una vez por cada precio, y otra vez solo cuando aparece uno más barato.
+- También hay una campana en los detalles de cada furni de la sala.
+
+Mira un furni cada 5 segundos, y el mismo una vez por minuto como mucho, mientras el cliente está abierto. Nunca compra: eso lo decides tú."""
+pt = """
+Escreva :alerta-feira, procure um mobi pelo nome e diga até quanto você pagaria.
+
+- Quando alguém vender por esse preço ou menos, você recebe uma notificação e um som.
+- Ele avisa uma vez por preço, e de novo só quando aparecer um mais barato.
+- Também há um sino nos detalhes de cada mobi do quarto.
+
+Ele olha um mobi a cada 5 segundos, e o mesmo no máximo uma vez por minuto, enquanto o cliente está aberto. Ele nunca compra: isso é com você."""
+
+[package.metadata.plugin.permissions]
+clipboard = { en = "To copy the name of a furni when you look for it in the marketplace", es = "Para copiar el nombre de un furni cuando lo buscas en el mercadillo", pt = "Para copiar o nome de um mobi quando você o busca na Feira" }
+shop = { en = "To look up the prices of the marketplace. It buys nothing", es = "Para consultar los precios del mercadillo. No compra nada", pt = "Para consultar os preços da Feira. Não compra nada" }
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+plugins = { git = "https://github.com/michyaraque/rustbbo" }
+
+[workspace]
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
