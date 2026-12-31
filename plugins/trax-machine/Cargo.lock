@@ -37,8 +37,8 @@ checksum = "4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36"
 
 [[package]]
 name = "plugin_macros"
-version = "1.5.1"
-source = "git+https://github.com/michyaraque/rustbbo#a5e209c55f775d851f92c83cd24a605b532cf15f"
+version = "1.7.0"
+source = "git+https://github.com/michyaraque/rustbbo#c82ec6db9c6f75242367860a9a09cedcb40b990b"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -47,8 +47,8 @@ dependencies = [
 
 [[package]]
 name = "plugins"
-version = "1.5.1"
-source = "git+https://github.com/michyaraque/rustbbo#a5e209c55f775d851f92c83cd24a605b532cf15f"
+version = "1.7.0"
+source = "git+https://github.com/michyaraque/rustbbo#c82ec6db9c6f75242367860a9a09cedcb40b990b"
 dependencies = [
  "plugin_macros",
  "postcard",
@@ -185,7 +185,7 @@ dependencies = [
 
 [[package]]
 name = "trax-machine"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "plugins",
 ]
