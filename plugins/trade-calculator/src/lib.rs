@@ -8,6 +8,7 @@ use self::worth::{Price, Quote, Row, Side, Verdict, compare, is_credits};
 
 const AT_ONCE: usize = 5;
 const PATIENCE: Duration = Duration::from_secs(6);
+const COIN: u32 = 16;
 const ROW: u32 = 60;
 const TALLEST: u32 = 180;
 
@@ -119,6 +120,12 @@ fn detail(row: &Row) -> String {
     }
 }
 
+fn coin(ui: &mut Ui) {
+    ui.canvas(COIN, COIN, |draw| {
+        draw.client_image("pursearea_credits_icon", (0, 0));
+    });
+}
+
 fn side_box(ui: &mut Ui, title: String, side: &Side) {
     ui.group(title, |ui| {
         if side.is_empty() {
@@ -136,6 +143,9 @@ fn side_box(ui: &mut Ui, title: String, side: &Side) {
                 let total = row.total().map_or_else(|| "?".to_owned(), |total| total.to_string());
                 ui.id(&row.code, |ui| {
                     ui.item(format!("{} x {}", row.count, row.name), |ui| {
+                        if row.total().is_some() {
+                            coin(ui);
+                        }
                         ui.text(total).bold();
                     })
                     .detail(detail(row))
